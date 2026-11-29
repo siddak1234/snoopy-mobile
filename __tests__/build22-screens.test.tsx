@@ -12,6 +12,7 @@ import { PlatformError } from '@/lib/platform/problem';
 import { resetSnapshot } from '@/lib/platform/snapshot';
 import { timeOfDay } from '@/lib/view/format';
 import { resetPushForTests } from '@/hooks/use-push-registration';
+import { expectEveryConnectionMarked } from '@/test/connection-marks';
 import { fakePlatform, type Answer } from '@/test/fake-platform';
 import {
   TEST_WORKSPACE,
@@ -354,6 +355,8 @@ describe('the flow page: five steps, titles only (P1–P4)', () => {
     expect(screen.queryByTestId('flow-email')).toBeNull();
     const integration = screen.getByTestId('flow-vendor-vendor');
     expect(integration.props.accessibilityRole).toBeUndefined();
+    // Its connection drawn by its vendor's own mark (snoopy-backend providers/README.md, "The face").
+    expectEveryConnectionMarked();
     expect(within(integration).queryByTestId(/^phosphor-react-native-caret-right-/u)).toBeNull();
     expect(fake.to(`GET ${RECIPIENTS}`)).toEqual([]);
   });

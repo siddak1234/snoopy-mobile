@@ -153,7 +153,7 @@ export default function RunDetailScreen() {
         // The job's approval, expired because its connection was disconnected at the provider
         // (S1-8; backend §12.1 #252): why, and what to do, in the catalog's name for it (`disconnectedName`).
         expired: expiredByDisconnect(jobApproval(liveRun.detail.run, liveRun.approvals), (providerId) =>
-          providerNameIn(liveRun.entry, providerId),
+          providerNameIn(liveRun.entry, providerId, liveRun.held),
         ),
         // Its page body (backend ADR-0048): absent, the page draws the fallback.
         blocks: liveRun.detail.blocks,

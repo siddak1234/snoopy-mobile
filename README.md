@@ -506,7 +506,9 @@ SDK is among `package.json`'s dependencies, and nothing is shared with a data br
   Round 22) — goes back to its caller as it came, so the reason is said and
   the spent code is not sent again (`answersTheAttempt`). An EHR sign-in
   (`smart-launch`) goes through `connectOAuthProvider` with its `credentials`
-  (DESIGN-CONTRACT "Settings › Connections"). Its one raw `fetch` is `putFileToSignedUrl`, the credential-less
+  (DESIGN-CONTRACT "Settings › Connections") — `{vendor}` alone for a vendor
+  with a fixed address — and no `scopes`: the platform asks the chosen
+  vendor's own (backend ADR-0055, which holds why). Its one raw `fetch` is `putFileToSignedUrl`, the credential-less
   PUT of a file's bytes to the URL the platform signed; `audit:platform` admits
   exactly that one. Since 24.12 its one native download is
   `downloadSignedFile`, the credential-less save of a signed file's link into

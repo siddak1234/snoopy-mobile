@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { ChoiceChips } from '@/components/choice-chips';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ConnectionButton, ConnectionMark, ConnectionRow } from '@/components/connection-row';
 import { Dialog, DialogButton, DialogText } from '@/components/dialog';
@@ -27,7 +26,7 @@ import { connectOAuthProvider, connectProviderWithKey, disconnectConnection } fr
 import { PlatformError } from '@/lib/platform/problem';
 import { invalidateShared } from '@/lib/platform/snapshot';
 import { connectionAction, type ConnectionView } from '@/lib/view/catalog';
-import { opensSignInForm, smartVendors } from '@/lib/view/ehr-connection';
+import { drawsVendorRows, ehrAction, ehrRows, opensSignInForm, smartVendors, type EhrRow } from '@/lib/view/ehr-connection';
 
 import { EhrSignInDialog } from './ehr-sign-in-dialog';
 
@@ -57,16 +56,21 @@ import { EhrSignInDialog } from './ehr-sign-in-dialog';
  *   again — never a new request in its place.
  * - **Every action acts on the workspace these rows were read for**
  *   (`workspaceIfShown`); after a switch elsewhere it is refused, not sent.
- * - **An EHR** (`smart-backend`, Round 21 stage 2, D1; backend ADR-0050) opens
- *   the same key form, its field the clinic's FHIR address, and a vendor
- *   picker above it only when the platform lists two or more `vendors`; the
- *   chosen one — or the one listed — is sent as `vendor` beside it.
- * - **An EHR a person signs in to** (`smart-launch`, Round 22; backend
- *   ADR-0054 — the EHR since then) opens its sign-in form
- *   (`EhrSignInDialog`), here, with the row as the last read holds it, so
- *   Replace names the connection that read holds; signed in, it says so as
- *   an OAuth connect does and the rows are read again. Its Reconnect is "Sign
- *   in again" (`connectionAction`).
+ * - **An EHR is its vendors' rows** (Round 22, backend ADR-0055; the face's
+ *   one home is `snoopy-backend/providers/README.md`, "The face"): one row per
+ *   `vendorChoices` entry — its mark, its label, its state — never the
+ *   provider's own "EHR" (`ehrRows`, `lib/view/ehr-connection.ts`). A vendor not
+ *   available yet says so and has no button; the workspace's one EHR
+ *   connection is its vendor's row, Disconnect or "Sign in again".
+ * - **A vendor's Connect** (`smart-launch`, ADR-0054, the EHR since then) opens
+ *   its connect dialog (`EhrSignInDialog`) here, for that vendor — Replace
+ *   first while another vendor's connection is live, its card, then its
+ *   sign-in — with the row as the last read holds it, so Replace names the
+ *   connection that read holds; signed in, it says so as an OAuth connect does
+ *   and the rows are read again. A `smart-backend` vendor's opens the key form,
+ *   its field the clinic's FHIR address, sending that vendor (Round 21 stage
+ *   2, D1; backend ADR-0050). ~~The vendor chips~~ until Round 22's four EHRs:
+ *   the vendor is the row tapped.
  */
 export function ConnectionsCard({
   rows,
@@ -90,17 +94,16 @@ export function ConnectionsCard({
 }) {
   const { palette } = useTheme();
   const session = useSession();
-  // A key provider's Connect or Reconnect: its key fields, in a dialog.
-  const [keying, setKeying] = useState<ConnectionView | null>(null);
-  const [disconnecting, setDisconnecting] = useState<ConnectionView | null>(null);
+  // A key provider's Connect or Reconnect: its key fields, in a dialog (an EHR's: for the vendor tapped).
+  const [keying, setKeying] = useState<{ row: ConnectionView; vendorId?: string } | null>(null);
+  // Disconnect asks first, naming what it ends: the provider, or the EHR vendor whose row it is.
+  const [disconnecting, setDisconnecting] = useState<{ row: ConnectionView; name: string } | null>(null);
   // A pasted key answered 409: its first request may still be verifying.
   const [keyPending, setKeyPending] = useState(false);
   const [credentials, setCredentials] = useState<Record<string, string>>({});
   const [keyError, setKeyError] = useState<string | null>(null);
-  // An EHR's vendor, by id: the first listed until another is picked.
-  const [vendor, setVendor] = useState<string | null>(null);
-  // An EHR a person signs in to (`smart-launch`): its sign-in form, by its row.
-  const [signingIn, setSigningIn] = useState<ConnectionView | null>(null);
+  // An EHR vendor a person signs in to (`smart-launch`): its connect dialog, by its row and the vendor tapped.
+  const [signingIn, setSigningIn] = useState<{ row: ConnectionView; vendorId: string; name: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // What a connect came back with, under its row.
   const [rowError, setRowError] = useState<{ providerId: string; message: string } | null>(null);
@@ -124,7 +127,6 @@ export function ConnectionsCard({
     setKeyPending(false);
     setCredentials({});
     setKeyError(null);
-    setVendor(null);
     keys.settle();
   };
 
@@ -175,24 +177,36 @@ export function ConnectionsCard({
     setRowError(null);
     onNotice(null);
     if (row.state === 'connected') {
-      setDisconnecting(row);
-      return;
-    }
-    if (opensSignInForm(row.authType)) {
-      setSigningIn(row);
+      setDisconnecting({ row, name: row.name });
       return;
     }
     if (row.authType === 'api-key' || row.authType === 'smart-backend') {
       setKeyError(null);
-      setKeying(row);
+      setKeying({ row });
       return;
     }
     void authorize(row);
   };
 
+  /** An EHR vendor's row's one button (`ehrAction`). */
+  const pressVendor = (row: ConnectionView, vendorRow: EhrRow) => {
+    setRowError(null);
+    onNotice(null);
+    if (ehrAction(vendorRow) === 'Disconnect') {
+      setDisconnecting({ row, name: vendorRow.label });
+      return;
+    }
+    if (opensSignInForm(row.authType)) {
+      setSigningIn({ row, vendorId: vendorRow.vendorId, name: vendorRow.label });
+      return;
+    }
+    setKeyError(null);
+    setKeying({ row, vendorId: vendorRow.vendorId });
+  };
+
   /** The key form's Verify and connect: the pasted values, under one key per values. */
   const submitKey = async () => {
-    const row = keying;
+    const row = keying?.row;
     if (!row || busy) return;
     const workspaceId = workspaceIfShown(session, loadedFor);
     if (!workspaceId) {
@@ -206,9 +220,8 @@ export function ConnectionsCard({
       setKeyError('Complete every credential field before connecting.');
       return;
     }
-    const vendors = smartVendors(row.provider);
-    const chosen = vendor ?? vendors[0]?.id;
-    if (chosen) values.vendor = chosen;
+    const chosen = keying?.vendorId ?? smartVendors(row.provider)[0]?.id;
+    if (row.authType === 'smart-backend' && chosen) values.vendor = chosen;
     setBusy(row.providerId);
     setKeyError(null);
     setKeyPending(false);
@@ -241,41 +254,78 @@ export function ConnectionsCard({
         </Text>
       ) : null}
       <SurfaceCard>
-        {rows.map((row, index) => (
-          <View key={row.providerId}>
-            <ConnectionRow
-              testID={`connection-row-${row.providerId}`}
-              mark={<ConnectionMark icon={row.iconName} testID={`connection-mark-${row.providerId}`} />}
-              name={row.name}
-              line={row.line}
-              lineTone={row.lineTone}
-              divider={index < rows.length - 1 && rowError?.providerId !== row.providerId}
-              right={
-                // A provider that needs no key (B5) has nothing to connect or disconnect: no button.
-                canManage && !row.noConnect ? (
-                  <ConnectionButton
-                    testID={`connection-action-${row.providerId}`}
-                    label={busy === row.providerId && row.state !== 'connected' ? 'Working…' : connectionAction(row.state, row.authType)}
-                    accessibilityLabel={`${connectionAction(row.state, row.authType)} ${row.name}`}
-                    disabled={busy !== null}
-                    onPress={() => press(row)}
-                  />
-                ) : null
-              }
-            />
-            {rowError?.providerId === row.providerId ? (
-              <Text
-                accessibilityRole="alert"
-                style={[
-                  styles.rowError,
-                  { color: status.err },
-                  index < rows.length - 1 && { borderBottomWidth: 1, borderBottomColor: palette.divider },
-                ]}>
-                {rowError.message}
-              </Text>
-            ) : null}
-          </View>
-        ))}
+        {rows.map((row, index) => {
+          const last = index === rows.length - 1;
+          if (drawsVendorRows(row.provider)) {
+            const vendorRows = ehrRows(row.provider, row.connection);
+            return (
+              <View key={row.providerId} testID={`connection-vendors-${row.providerId}`}>
+                {vendorRows.map((vendorRow, at) => {
+                  const id = `${row.providerId}-${vendorRow.vendorId || 'connection'}`;
+                  const action = ehrAction(vendorRow);
+                  return (
+                    <ConnectionRow
+                      key={id}
+                      testID={`connection-row-${id}`}
+                      mark={<ConnectionMark icon={vendorRow.icon} testID={`connection-mark-${id}`} />}
+                      name={vendorRow.label}
+                      line={vendorRow.line}
+                      lineTone={vendorRow.lineTone}
+                      divider={!last || at < vendorRows.length - 1}
+                      right={
+                        canManage && action ? (
+                          <ConnectionButton
+                            testID={`connection-action-${id}`}
+                            label={action}
+                            accessibilityLabel={`${action} ${vendorRow.label}`}
+                            disabled={busy !== null}
+                            onPress={() => pressVendor(row, vendorRow)}
+                          />
+                        ) : null
+                      }
+                    />
+                  );
+                })}
+              </View>
+            );
+          }
+          return (
+            <View key={row.providerId}>
+              <ConnectionRow
+                testID={`connection-row-${row.providerId}`}
+                mark={<ConnectionMark icon={row.iconName} testID={`connection-mark-${row.providerId}`} />}
+                name={row.name}
+                line={row.line}
+                lineTone={row.lineTone}
+                divider={!last && rowError?.providerId !== row.providerId}
+                right={
+                  // A provider that needs no key (B5) has nothing to connect or disconnect: no button;
+                  // an EHR the platform lists no vendor for has nothing to sign in to.
+                  canManage && !row.noConnect && !opensSignInForm(row.authType) ? (
+                    <ConnectionButton
+                      testID={`connection-action-${row.providerId}`}
+                      label={busy === row.providerId && row.state !== 'connected' ? 'Working…' : connectionAction(row.state, row.authType)}
+                      accessibilityLabel={`${connectionAction(row.state, row.authType)} ${row.name}`}
+                      disabled={busy !== null}
+                      onPress={() => press(row)}
+                    />
+                  ) : null
+                }
+              />
+              {rowError?.providerId === row.providerId ? (
+                <Text
+                  accessibilityRole="alert"
+                  style={[
+                    styles.rowError,
+                    { color: status.err },
+                    !last && { borderBottomWidth: 1, borderBottomColor: palette.divider },
+                  ]}>
+                  {rowError.message}
+                </Text>
+              ) : null}
+            </View>
+          );
+        })}
       </SurfaceCard>
       {canManage ? null : (
         <Text style={[styles.notice, { color: palette.neutral[400] }]}>{CONNECTIONS_MANAGED_BY}</Text>
@@ -287,7 +337,7 @@ export function ConnectionsCard({
           onRequestClose={busy ? () => undefined : closeKey}
           testID="connection-dialog"
           actionsLayout={keyPending ? 'stack' : 'row'}
-          title={`Connect ${keying.name}`}
+          title={`Connect ${smartVendors(keying.row.provider).find((each) => each.id === keying.vendorId)?.label ?? keying.row.name}`}
           actions={
             <>
               <DialogButton label="Cancel" disabled={busy !== null} onPress={closeKey} />
@@ -302,17 +352,7 @@ export function ConnectionsCard({
               ) : null}
             </>
           }>
-          {smartVendors(keying.provider).length > 1 ? (
-            <ChoiceChips
-              options={smartVendors(keying.provider).map((each) => ({ value: each.id, label: each.label }))}
-              value={vendor ?? smartVendors(keying.provider)[0]!.id}
-              onChange={(next) => {
-                setVendor(next);
-                keys.settle();
-              }}
-            />
-          ) : null}
-          {keying.credentialFields.map((field) => (
+          {keying.row.credentialFields.map((field) => (
             <TextField
               key={field.name}
               label={field.label}
@@ -329,7 +369,8 @@ export function ConnectionsCard({
 
       {signingIn ? (
         <EhrSignInDialog
-          row={rows.find((each) => each.providerId === signingIn.providerId) ?? signingIn}
+          row={rows.find((each) => each.providerId === signingIn.row.providerId) ?? signingIn.row}
+          vendorId={signingIn.vendorId}
           loadedFor={loadedFor}
           onClose={() => setSigningIn(null)}
           onEnded={(outcome) => {
@@ -354,14 +395,14 @@ export function ConnectionsCard({
         <ConfirmDialog
           testID="disconnect-dialog"
           title={disconnectTitle(disconnecting.name)}
-          body={disconnectBody(disconnecting.liveFlows)}
+          body={disconnectBody(disconnecting.row.liveFlows)}
           confirmLabel={DISCONNECT_LABEL}
           busyLabel={DISCONNECTING_LABEL}
           fallback="The connection was not changed."
           run={async () => {
             const workspaceId = workspaceIfShown(session, loadedFor);
             if (!workspaceId) throw new Error(WORKSPACE_CHANGED);
-            if (disconnecting.connectionId) await disconnectConnection(workspaceId, disconnecting.connectionId);
+            if (disconnecting.row.connectionId) await disconnectConnection(workspaceId, disconnecting.row.connectionId);
           }}
           onClose={() => setDisconnecting(null)}
           onDone={() => {

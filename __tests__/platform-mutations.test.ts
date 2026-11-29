@@ -327,7 +327,7 @@ describe('connection mutations', () => {
   };
   const EHR_CREDENTIALS = { vendor: 'epic-test', fhirBaseUrl: 'https://fhir.clinic.example/api/FHIR/R4' };
 
-  it("an EHR sign-in (smart-launch, ADR-0054) sends its vendor and address as authorize's credentials, opens the EHR's sign-in page in the system auth session, and completes through the claimed return's sealed hand-off", async () => {
+  it("an EHR sign-in (smart-launch, ADR-0054) sends its vendor and address as authorize's credentials and no scopes (the platform asks the vendor's own, ADR-0055), opens the EHR's sign-in page in the system auth session, and completes through the claimed return's sealed hand-off", async () => {
     connectionsPost
       .mockResolvedValueOnce({
         data: { outcome: 'authorization-required', authorizationUrl: 'https://fhir.clinic.example/oauth2/authorize?aud=x' },
@@ -349,7 +349,6 @@ describe('connection mutations', () => {
         params: { path: { workspaceId: 'workspace-1' } },
         body: {
           providerId: 'ehr-fhir',
-          scopes: ['openid', 'fhirUser', 'offline_access'],
           credentials: EHR_CREDENTIALS,
           returnTo: 'https://app.example.test/auth/native/callback',
         },
@@ -375,12 +374,25 @@ describe('connection mutations', () => {
     await connectOAuthProvider('workspace-1', EHR_SIGN_IN, { credentials: EHR_CREDENTIALS, replaceConnectionId: 'c-old' });
     expect(connectionsPost.mock.calls[0][1].body).toEqual({
       providerId: 'ehr-fhir',
-      scopes: ['openid', 'fhirUser', 'offline_access'],
       replaceConnectionId: 'c-old',
       credentials: EHR_CREDENTIALS,
       returnTo: 'https://app.example.test/auth/native/callback',
     });
     expect(WebBrowser.openAuthSessionAsync).not.toHaveBeenCalled();
+  });
+
+  it("a vendor with a fixed address (ADR-0055) signs in with its vendor alone — the platform uses that address — and the EHR's scopes are never sent: the platform asks the chosen vendor's", async () => {
+    connectionsPost.mockResolvedValueOnce({
+      data: { outcome: 'reused', connection: { id: 'c-ehr', providerId: 'ehr-fhir', status: 'connected' } },
+      response: { ok: true },
+    });
+    const manyScopes = Array.from({ length: 72 }, (_, index) => `user/Resource${index}.read`);
+    await connectOAuthProvider('workspace-1', { ...EHR_SIGN_IN, scopes: manyScopes }, { credentials: { vendor: 'epic-test' } });
+    expect(connectionsPost.mock.calls[0][1].body).toEqual({
+      providerId: 'ehr-fhir',
+      credentials: { vendor: 'epic-test' },
+      returnTo: 'https://app.example.test/auth/native/callback',
+    });
   });
 
   it('an OAuth connect sends no credentials', async () => {

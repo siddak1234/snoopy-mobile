@@ -6,6 +6,7 @@ import ConnectVendorScreen from '@/app/(tabs)/flows/vendor';
 import type { Subscription } from '@/lib/platform/automations';
 import { PlatformError } from '@/lib/platform/problem';
 import { resetSnapshot } from '@/lib/platform/snapshot';
+import { expectEveryConnectionMarked } from '@/test/connection-marks';
 import { fakePlatform, type Answer } from '@/test/fake-platform';
 import {
   QUICKBOOKS_PROVIDER,
@@ -127,6 +128,8 @@ describe('Connect integration — a tap saves and goes back (spec A2)', () => {
     }
     // HubSpot is no vendor of this step: the field names QuickBooks alone (backend ADR-0040).
     expect(screen.queryByTestId('vendor-hubspot')).toBeNull();
+    // Every connection drawn by its vendor's own mark (snoopy-backend providers/README.md, "The face").
+    expectEveryConnectionMarked();
   });
 
   it('tapping None on a QuickBooks flow saves None once — the rest of its settings kept — and goes back, no other tap', async () => {

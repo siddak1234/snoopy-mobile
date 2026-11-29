@@ -157,6 +157,7 @@
 - skill `testflight`: Ship an iOS build of main to TestFlight with npm run release:ios, after the owner says go - both dry runs, then where it builds (only a path whose dry run pass… ([.claude/skills/testflight/SKILL.md](../.claude/skills/testflight/SKILL.md))
 - agent `builder`: Builds one lane from its brief in a scratch clone, heavy steps under the gate lock, docs in the same commit. Returns its summary (2 KB or less) and leftovers l… ([.claude/agents/builder.md](../.claude/agents/builder.md))
 - agent `explorer`: Read-only search. Use to find where something lives or is described before reading or editing; returns path:line findings and what was not found. Never edits. ([.claude/agents/explorer.md](../.claude/agents/explorer.md))
+- agent `mobile-frontend`: The mobile front end's role agent (snoopy-mobile, the Expo iOS and Android app). Job (a), the design check, returns the app's sheet for a round's plan and answ… ([.claude/agents/mobile-frontend.md](../.claude/agents/mobile-frontend.md))
 - agent `researcher`: Researches one lens of a flow idea on the web and in the given clones, read-only. Every finding is a URL, an exact quote and a source tier; "not found" is a va… ([.claude/agents/researcher.md](../.claude/agents/researcher.md))
 - agent `reviewer`: Single-pass review of a branch before it lands. Checks correctness, docs kept true (D) and leftovers (A); returns a PASS, FAIL or UNKNOWN verdict with 10 findi… ([.claude/agents/reviewer.md](../.claude/agents/reviewer.md))
 - hook `PreToolUse` (`Bash|Write|Edit|NotebookEdit|Artifact`): `guard.mjs`

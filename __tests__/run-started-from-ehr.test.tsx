@@ -4,10 +4,24 @@ import React from 'react';
 import ActivityScreen from '@/app/(tabs)/activity/index';
 import RunScreen from '@/app/(tabs)/activity/run';
 import RunDetailsScreen from '@/app/(tabs)/activity/run-details';
+import type { Subscription } from '@/lib/platform/automations';
 import type { Run } from '@/lib/platform/runs';
-import { catalogIndex, startedFromEhr, toRunFacts, toRunRow } from '@/lib/view/runs';
+import type { Connection, ConnectionProvider } from '@/lib/platform/catalog';
+import { resetSnapshot } from '@/lib/platform/snapshot';
+import { catalogIndex, providerNameIn, startedFromEhr, toRunFacts, toRunRow } from '@/lib/view/runs';
 import { fakePlatform } from '@/test/fake-platform';
-import { catalogPayload, flowCatalogPayload, routePlatform, runDetailPayload, runsPayload, signedInSession } from '@/test/platform';
+import {
+  TEST_WORKSPACE,
+  approvalsPayload,
+  catalogPayload,
+  flowCatalogPayload,
+  invoiceProcessingV4Entry,
+  planSubscriptionsPayload,
+  routePlatform,
+  runDetailPayload,
+  runsPayload,
+  signedInSession,
+} from '@/test/platform';
 import { renderWithProviders, setMockParams } from '@/test/render';
 
 jest.mock('@/lib/platform/client', () => ({
@@ -99,5 +113,99 @@ describe('a run its EHR started', () => {
     const followOn: Run = { ...started, origin: 'approval-continuation' };
     expect(toRunFacts(started).find((fact) => fact.label === 'Trigger')?.value).toBe('Triggered');
     expect(toRunFacts(followOn).find((fact) => fact.label === 'Trigger')?.value).toBe('After approval');
+  });
+});
+
+/**
+ * Round 22's four EHRs (backend ADR-0055): a run's page names a connection —
+ * a setting step's line, an approval a disconnect expired — by the vendor the
+ * workspace's connection signed in to, from the providers and connections read
+ * beside the run (`useRunDetail`): "Epic (test system)", not the flow's "EHR".
+ * Unread, or a connection with no vendor, the catalog's name, as before.
+ */
+describe("a run's page names its EHR by the vendor signed in to", () => {
+  const entry = { requiredConnections: [{ providerId: 'ehr-fhir', displayName: 'EHR', purpose: 'Reads visit notes.', optional: true }] };
+  const ehr = {
+    providerId: 'ehr-fhir',
+    displayName: 'EHR',
+    description: 'Reads and writes visit notes in your EHR.',
+    icon: 'FirstAid',
+    scopes: [],
+    authType: 'smart-launch',
+    vendorChoices: [{ id: 'epic-test', label: 'Epic (test system)', icon: 'EpicLogo', available: true }],
+  } as ConnectionProvider;
+  const connection = {
+    id: 'c-ehr',
+    providerId: 'ehr-fhir',
+    workspaceId: 'w',
+    externalAccount: { displayName: 'fhir.epic.example' },
+    status: 'connected',
+    requiredScopes: [],
+    grantedScopes: [],
+    usedByCount: 0,
+    vendor: 'epic-test',
+  } as Connection;
+
+  it('its vendor when its connection names one; else the catalog\'s name; unread, the catalog\'s name', () => {
+    expect(providerNameIn(entry, 'ehr-fhir', { providers: [ehr], connections: [connection] })).toBe('Epic (test system)');
+    expect(providerNameIn(entry, 'ehr-fhir', { providers: [ehr], connections: [{ ...connection, vendor: undefined }] })).toBe('EHR');
+    expect(providerNameIn(entry, 'ehr-fhir', null)).toBe('EHR');
+    expect(providerNameIn(entry, 'ehr-fhir')).toBe('EHR');
+    // Any other provider: as the catalog names it.
+    expect(providerNameIn(entry, 'quickbooks', { providers: [ehr], connections: [connection] })).toBe('quickbooks');
+  });
+
+  it("on the page: a held run's setting step says \"Epic (test system)\", and so does its approval a disconnect expired", async () => {
+    resetSnapshot();
+    // Invoice Processing v4's shape, its step 2 choosing the EHR: the flow holds it, and the run started with it.
+    const v4 = invoiceProcessingV4Entry();
+    const flowEntry = {
+      ...v4,
+      requiredConnections: [{ providerId: 'ehr-fhir', displayName: 'EHR', purpose: 'Reads visit notes.', optional: true }],
+      setup: v4.setup.map((field) => (field.control === 'connection' ? { ...field, providers: ['ehr-fhir'] } : field)),
+    };
+    const flow: Subscription = {
+      ...planSubscriptionsPayload().subscriptions[0]!,
+      id: 'ip-1',
+      templateId: v4.templateId,
+      templateVersion: 4,
+      status: 'live',
+      config: { vendor: 'ehr-fhir', holdAboveAmount: 500 },
+      unmetConnections: [],
+      setup: flowEntry.setup,
+      projectId: null,
+    };
+    const detail = runDetailPayload('run-0');
+    const fake = fakePlatform(platformOperation);
+    fake.always('GET /v1/workspaces/{workspaceId}/runs/{runId}', {
+      ...detail,
+      run: { ...detail.run, id: 'run-ehr', subscriptionId: 'ip-1', templateId: v4.templateId, templateVersion: 4, status: 'held', endedAt: undefined },
+      steps: [],
+    });
+    fake.always('GET /v1/workspaces/{workspaceId}/automations', { automations: [flowEntry], categories: ['All'] });
+    fake.always('GET /v1/workspaces/{workspaceId}/approvals', {
+      approvals: [
+        {
+          ...approvalsPayload().approvals[0]!,
+          id: 'h1',
+          runId: 'run-ehr',
+          status: 'expired',
+          expiredBy: { reason: 'connection-disconnected', providerId: 'ehr-fhir' },
+        },
+      ],
+    });
+    fake.always('GET /v1/workspaces/{workspaceId}/subscriptions', (sent) => ({ subscriptions: sent.query?.status === 'archived' ? [] : [flow] }));
+    fake.always('GET /v1/connections/providers', { providers: [{ ...ehr, authType: 'smart-launch' }] });
+    fake.always('GET /v1/workspaces/{workspaceId}/connections', { connections: [{ ...connection, workspaceId: TEST_WORKSPACE }] });
+    setMockParams({ runId: 'run-ehr' });
+    await renderWithProviders(<RunScreen />, signedInSession);
+    const step = within(await screen.findByTestId('run-step-group:connect'));
+    expect(step.getAllByText(/./u).map((node) => node.props.children)).toEqual(['2 · Connect integration', 'Epic (test system)']);
+    const expired = within(screen.getByTestId('run-expired'));
+    expect(expired.getAllByText(/./u).map((node) => node.props.children)).toEqual([
+      'Expired · Epic (test system) was disconnected',
+      'Reconnect Epic (test system), then start the run again.',
+    ]);
+    expect(screen.queryByText(/\bEHR\b/u)).toBeNull();
   });
 });

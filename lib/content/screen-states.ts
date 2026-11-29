@@ -412,6 +412,12 @@ export const CONNECTION_CONNECTED = 'Connected';
 export const CONNECTION_NOT_CONNECTED = 'Not connected';
 export const CONNECTION_ATTENTION = 'Needs attention';
 /**
+ * An EHR vendor's row the platform lists but cannot sign in to yet — its key
+ * is not held (`vendorChoices[].available` false; Round 22, backend ADR-0055):
+ * the state's words, and no button. The owner's approved words (D6, 2026-11-28).
+ */
+export const CONNECTION_NOT_AVAILABLE = 'Not available yet';
+/**
  * The provider's name in the three lines below: QuickBooks is "QuickBooks",
  * the spec's word, where the platform lists "QuickBooks Online"; any other
  * provider is named as the platform lists it, a NEW WORD for the owner

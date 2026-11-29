@@ -32,18 +32,43 @@ export const EHR_SIGN_IN_REFUSALS: Readonly<Record<string, string>> = {
 /**
  * `authorize`'s 409 `account_mismatch` (ADR-0054): another FHIR address than
  * the one the workspace is signed in to. Nothing was started. connections.yaml
- * says it as one line, the refusal and its question; the form asks the
- * question — its button Replace (`EHR_REPLACE`, the session's word, as the
- * website's), which begins again with the form's values naming the
- * workspace's connection — only when it holds that connection's id, and says
- * the refusal alone when it does not (the session's parity decision D3).
+ * says it as one line, the refusal and its question. Since Round 22's four
+ * EHRs (ADR-0055: one EHR connection a workspace) the question is asked first,
+ * before another vendor's connect begins, in these words unchanged; its button
+ * Replace (`EHR_REPLACE`, the session's word, as the website's) goes on naming
+ * the workspace's connection. A 409 that still comes asks it again when the
+ * dialog holds that connection's id, and says the refusal alone when it does
+ * not (the session's parity decision D3).
  */
 export const EHR_ACCOUNT_MISMATCH_REFUSAL = 'This workspace is signed in to another EHR address.';
 export const EHR_ACCOUNT_MISMATCH = `${EHR_ACCOUNT_MISMATCH_REFUSAL} Replace it?`;
 export const EHR_REPLACE = 'Replace';
 
-/** The sign-in form's button before a vendor is chosen (`signInLabel`; D1), the website's `SIGN_IN`. */
-export const EHR_SIGN_IN = 'Sign in';
+/**
+ * The sign-in's button, always named by the vendor whose row was tapped
+ * (`signInLabel`): "Sign in with Epic (test system)", "Sign in with Epic".
+ * ~~"Sign in" before a vendor was chosen~~ until Round 22's four EHRs (backend
+ * ADR-0055): a vendor is chosen by its row, so the button is never bare.
+ */
+export function signInWith(label: string): string {
+  return `Sign in with ${label}`;
+}
+
+/**
+ * The connect dialog's words for one EHR vendor (Round 22, backend ADR-0055),
+ * the owner's approved words (D6, 2026-11-28): the address box only behind its
+ * link, for a vendor with no fixed address; a live vendor's card — its title,
+ * steps and `copy` are the platform's (`vendors[].card`) — with its three
+ * buttons. "Copy for your {label} team": the clinic's own staff for that EHR,
+ * as "EHR team" is, not a department; "Copy for your Epic team" is the
+ * approved word, the pattern for another vendor the session's.
+ */
+export const EHR_ADDRESS_LINK = 'Type the address your EHR team gave you';
+export function copyForTeam(label: string): string {
+  return `Copy for your ${label} team`;
+}
+export const EHR_CARD_CONTINUE = 'Continue';
+export const EHR_CARD_NOT_NOW = 'Not now';
 
 /**
  * The sign-in form's button while it goes: "Working…", the website's word

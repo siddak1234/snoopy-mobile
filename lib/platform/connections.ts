@@ -22,8 +22,12 @@ export type ConnectionOutcome =
   | { status: 'incomplete' }
   | { status: 'failed'; message: string };
 
-/** An EHR sign-in's two fields (backend ADR-0054): the vendor picked and the clinic's FHIR address. */
-export type EhrSignIn = { vendor: string; fhirBaseUrl: string };
+/**
+ * An EHR sign-in's fields (backend ADR-0054): the vendor whose row was tapped
+ * and the clinic's FHIR address — left out for a vendor with a fixed one
+ * (`vendors[].fhirBaseUrl`, ADR-0055), whose own the platform uses.
+ */
+export type EhrSignIn = { vendor: string; fhirBaseUrl?: string };
 
 /**
  * Connect, reconnect or extend a provider — or, with `replaceConnectionId`,
@@ -40,7 +44,8 @@ export type EhrSignIn = { vendor: string; fhirBaseUrl: string };
  * 409 `account_mismatch` (another address than the workspace's, answered by
  * `replaceConnectionId`), and the completion's 401 naming `no_refresh_token`
  * or an address refusal — which the transport hands back as it came, never
- * renewed and sent again (`lib/platform/client.ts`).
+ * renewed and sent again (`lib/platform/client.ts`). It sends no `scopes`, as
+ * the README's "Runtime architecture" says (the rule's one home).
  */
 export async function connectOAuthProvider(
   workspaceId: string,
@@ -58,7 +63,7 @@ export async function connectOAuthProvider(
         params: { path: { workspaceId } },
         body: {
           providerId: provider.providerId,
-          ...(provider.scopes.length > 0 ? { scopes: provider.scopes } : {}),
+          ...(provider.scopes.length > 0 && !options.credentials ? { scopes: provider.scopes } : {}),
           ...(options.replaceConnectionId ? { replaceConnectionId: options.replaceConnectionId } : {}),
           ...(options.credentials ? { credentials: options.credentials } : {}),
           returnTo,
