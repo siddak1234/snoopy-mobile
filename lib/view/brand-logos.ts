@@ -31,7 +31,8 @@ import { vendorMarkColor } from '@/constants/theme';
  *   serves). Each file's source, the day it was read, its sha256 and why it
  *   was chosen are held by `__tests__/vendor-logos.test.tsx` (`VENDOR_FILES`).
  *   `backing`: the colour a mark must sit on where the card is another
- *   (athenahealth's symbol: white, cream or hero purple only).
+ *   (athenahealth's symbol: `snoopy-backend/providers/ehr/athenahealth.md`
+ *   section 9).
  * - Any other name: the icon set, as before (`iconFor`). The EHR provider's own
  *   icon (`FirstAid`) is never a vendor's mark: its rows are its vendors'
  *   (`lib/view/ehr-connection.ts`).

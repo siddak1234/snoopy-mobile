@@ -161,9 +161,9 @@ export const vendorMarkColor = {
   epicRed: '#d31e47',
   /**
    * White behind athenahealth's brand symbol where the card is not white — the
-   * dark palette's: "The brand symbol should only ever be used on white, cream
-   * or hero purple backgrounds." No reversed symbol is published. The
-   * session's choice of the three: white, athenahealth's own first example.
+   * dark palette's. The backgrounds its symbol may sit on are
+   * `snoopy-backend/providers/ehr/athenahealth.md` section 9's (not restated
+   * here); white among them is the session's choice.
    */
   athenahealthBacking: '#ffffff',
 } as const;

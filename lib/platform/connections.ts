@@ -44,9 +44,8 @@ export type EhrSignIn = { vendor: string; fhirBaseUrl?: string };
  * 409 `account_mismatch` (another address than the workspace's, answered by
  * `replaceConnectionId`), and the completion's 401 naming `no_refresh_token`
  * or an address refusal — which the transport hands back as it came, never
- * renewed and sent again (`lib/platform/client.ts`). It sends no `scopes`: the
- * platform asks only the chosen vendor's (ADR-0055), and the EHR's list —
- * 72 since then — is past the 32 `authorize` takes.
+ * renewed and sent again (`lib/platform/client.ts`). It sends no `scopes`, as
+ * the README's "Runtime architecture" says (the rule's one home).
  */
 export async function connectOAuthProvider(
   workspaceId: string,

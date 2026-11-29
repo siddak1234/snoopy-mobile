@@ -362,6 +362,37 @@ describe("a flow's optional EHR connection field (the v6 shape)", () => {
     expect(ehrField().getByTestId('vendor-chosen-none')).toBeTruthy();
   });
 
+  it.each([
+    ['names its vendor', 'epic-test', 'Connect Epic (test system) first.'],
+    ['made before the platform kept its vendor, keeps the flow\'s name', undefined, 'Connect EHR first.'],
+  ])('an EHR the flow cannot run without, needing a new sign-in, whose connection %s: Turn on says it in those words and sends nothing', async (_case, vendor, words) => {
+    const fake = fakePlatform(platformOperation);
+    const entry = v6Entry();
+    // No field chooses it: an account the flow cannot run without.
+    entry.setup = entry.setup.filter((field) => field.control !== 'connection');
+    routeSetup(fake, [{ ...SIGNED_IN, status: 'reauthorization-required', errorCode: 'no_refresh_token', vendor }], entry);
+    await openSetup();
+    await fireEvent.press(screen.getByTestId('setup-turn-on'));
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(fake.to(ADD)).toHaveLength(0);
+    expect(fake.to(PATCH)).toHaveLength(0);
+  });
+
+  it('an EHR a draft is still owed that the catalog does not name (`unmetConnections`), its connection signed in to a vendor: Turn on names that vendor', async () => {
+    const fake = fakePlatform(platformOperation);
+    const entry = v6Entry();
+    entry.requiredConnections = entry.requiredConnections.filter((connection) => connection.providerId !== 'ehr-fhir');
+    entry.setup = entry.setup.filter((field) => field.control !== 'connection');
+    routeSetup(fake, [{ ...SIGNED_IN, status: 'reauthorization-required', errorCode: 'no_refresh_token' }], entry);
+    fake.always('GET /v1/workspaces/{workspaceId}/subscriptions', {
+      subscriptions: [{ ...DRAFT, setup: entry.setup, unmetConnections: ['ehr-fhir'] }],
+    });
+    await openSetup();
+    await fireEvent.press(screen.getByTestId('setup-turn-on'));
+    expect(await screen.findByText('Connect Epic (test system) first.')).toBeTruthy();
+    expect(fake.to(PATCH)).toHaveLength(0);
+  });
+
   it("one EHR a workspace: another vendor while one is signed in asks Replace first, in today's words, and goes on naming the connection it replaces", async () => {
     const fake = fakePlatform(platformOperation);
     routeSetup(fake, [SIGNED_IN], v6Entry(), EHR_WITH_EPIC);
@@ -391,22 +422,46 @@ describe("a flow's optional EHR connection field (the v6 shape)", () => {
 describe("the flow's page names its EHR by the vendor signed in to (ADR-0055)", () => {
   const LIVE: Subscription = { ...DRAFT, status: 'live', config: { ehr: 'ehr-fhir' } };
 
-  function routeFlow(connection: Connection) {
+  function routeFlow(connection: Connection, flow: Subscription = LIVE) {
     const fake = fakePlatform(platformOperation);
     const counts = { total: 0, pending: 0, running: 0, held: 0, succeeded: 0, failed: 0, cancelled: 0 };
     fake.always('GET /v1/workspaces/{workspaceId}/automations', { automations: [v6Entry()], categories: ['All', 'Healthcare'] });
     fake.always('GET /v1/workspaces/{workspaceId}/subscriptions', (sent) => ({
-      subscriptions: sent.query?.status === 'archived' ? [] : [LIVE],
+      subscriptions: sent.query?.status === 'archived' ? [] : [flow],
     }));
-    fake.always('GET /v1/workspaces/{workspaceId}/subscriptions/{subscriptionId}', { subscription: LIVE });
+    fake.always('GET /v1/workspaces/{workspaceId}/subscriptions/{subscriptionId}', { subscription: flow });
     fake.always('GET /v1/workspaces/{workspaceId}/run-stats', { workspace: counts, subscriptions: [] });
     fake.always('GET /v1/connections/providers', { providers: [EHR] });
     fake.always('GET /v1/workspaces/{workspaceId}/projects', { projects: [] });
     fake.always('GET /v1/workspaces/{workspaceId}/project-directory', { projects: [] });
     fake.always(CONNECTIONS, { connections: [connection] });
     fake.always('GET /v1/workspaces/{workspaceId}/subscriptions/{subscriptionId}/email-recipients', recipientsPayload());
-    setMockParams({ flow: LIVE.id });
+    setMockParams({ flow: flow.id });
   }
+
+  it("an EHR signed in to a vendor: the setting step's row is that vendor — its label, Epic's mark named \"Epic\" — never the flow's \"EHR\" or its icon", async () => {
+    // The EHR field in the step "2 · Connect integration" (`group`), so the step draws its row.
+    const setup = v6Entry().setup.map((field) => (field.key === 'ehr' ? { ...field, group: 'connect' } : field));
+    routeFlow(SIGNED_IN, { ...LIVE, setup });
+    await renderWithProviders(<WorkflowDetailScreen />, sessionAs('owner'));
+    const row = within(await screen.findByTestId('flow-vendor-ehr'));
+    expect(row.getByText('Epic (test system)')).toBeTruthy();
+    expect(row.getByText('Connected')).toBeTruthy();
+    expect(row.queryByText('EHR')).toBeNull();
+    expect(screen.getByTestId('flow-vendor-mark-ehr').props.accessibilityLabel).toBe('Epic');
+    expectEveryConnectionMarked();
+  });
+
+  it.each([
+    ['names its vendor', 'epic-test', 'Connect Epic (test system) first.'],
+    ['made before the platform kept its vendor, keeps the provider\'s name', undefined, 'Connect EHR first.'],
+  ])('an EHR the flow cannot run without, needing a new sign-in, whose connection %s, is owed in those words', async (_case, vendor, words) => {
+    // No field chooses it: an account the flow is owed, said with Settings › Connections' link.
+    const setup = v6Entry().setup.filter((field) => field.control !== 'connection');
+    routeFlow({ ...SIGNED_IN, status: 'reauthorization-required', errorCode: 'no_refresh_token', vendor }, { ...LIVE, setup, config: {}, unmetConnections: ['ehr-fhir'] });
+    await renderWithProviders(<WorkflowDetailScreen />, sessionAs('owner'));
+    expect((await screen.findByTestId('flow-owed')).props.children).toBe(words);
+  });
 
   it.each([
     ['names its vendor', 'epic-test', 'Connect Epic (test system) first, or choose None.'],

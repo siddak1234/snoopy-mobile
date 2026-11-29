@@ -135,6 +135,44 @@ describe('Approvals: an Approve a disconnect expired (S1-8b)', () => {
     expect(fake.to(PROVIDERS)).toHaveLength(1);
   });
 
+  it("the EHR's, its connection signed in to a vendor: named by that vendor (Round 22, backend ADR-0055) — \"Epic (test system)\", not \"EHR\"", async () => {
+    const { fake, refuse } = routeApprovals([approval('a1', 'run-a1')], []);
+    refuse(expiredBy('ehr-fhir'));
+    fake.always(PROVIDERS, {
+      providers: [
+        {
+          providerId: 'ehr-fhir',
+          displayName: 'EHR',
+          description: '',
+          scopes: [],
+          authType: 'smart-launch',
+          icon: 'FirstAid',
+          vendorChoices: [{ id: 'epic-test', label: 'Epic (test system)', icon: 'EpicLogo', available: true }],
+        },
+      ],
+    });
+    fake.always('GET /v1/workspaces/{workspaceId}/connections', {
+      connections: [
+        {
+          id: 'c-ehr',
+          providerId: 'ehr-fhir',
+          workspaceId: TEST_WORKSPACE,
+          externalAccount: { displayName: 'fhir.epic.example' },
+          status: 'disconnected',
+          requiredScopes: [],
+          grantedScopes: [],
+          usedByCount: 0,
+          vendor: 'epic-test',
+        },
+      ],
+    });
+    await renderWithProviders(<ApprovalsScreen />, signedInSession);
+    await fireEvent.press(await screen.findByTestId('decide-a1-approve'));
+    const lines = within(await screen.findByTestId('expired-a1'));
+    expect(lines.getAllByText(/./u).map((node) => node.props.children)).toEqual(LINES('Epic (test system)'));
+    expect(fake.to(PROVIDERS)).toHaveLength(1);
+  });
+
   it('the providers unreadable: the provider by its id', async () => {
     const { fake, refuse } = routeApprovals([approval('a1', 'run-a1')], []);
     refuse(expiredBy('google-drive'));

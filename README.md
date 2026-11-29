@@ -508,8 +508,7 @@ SDK is among `package.json`'s dependencies, and nothing is shared with a data br
   (`smart-launch`) goes through `connectOAuthProvider` with its `credentials`
   (DESIGN-CONTRACT "Settings › Connections") — `{vendor}` alone for a vendor
   with a fixed address — and no `scopes`: the platform asks the chosen
-  vendor's own (backend ADR-0055), and the EHR's whole list, 72 since then,
-  is past the 32 `authorize` takes. Its one raw `fetch` is `putFileToSignedUrl`, the credential-less
+  vendor's own (backend ADR-0055, which holds why). Its one raw `fetch` is `putFileToSignedUrl`, the credential-less
   PUT of a file's bytes to the URL the platform signed; `audit:platform` admits
   exactly that one. Since 24.12 its one native download is
   `downloadSignedFile`, the credential-less save of a signed file's link into

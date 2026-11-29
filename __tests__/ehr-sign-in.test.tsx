@@ -221,6 +221,29 @@ describe("the EHR's rows: its vendors (ADR-0055)", () => {
     expect(within(screen.getByTestId('connection-action-ehr-fhir-connection')).getByText('Disconnect')).toBeTruthy();
     expect(row('epic-test').getByText('Not connected')).toBeTruthy();
   });
+
+  it('needing a new sign-in to a vendor no longer offered — its key not held, or a test system gone from the list — draws Disconnect alone, never a "Sign in again" with nothing to sign in to', async () => {
+    // Epic listed, not available: the providers read holds no `vendors` entry for it.
+    await draw([[{ ...SIGN_IN_AGAIN, vendor: 'epic' }]], EHR_TODAY);
+    expect(row('epic').getByText('Needs attention')).toBeTruthy();
+    expect(within(screen.getByTestId('connection-action-ehr-fhir-epic')).getByText('Disconnect')).toBeTruthy();
+    expect(screen.queryByText('Sign in again')).toBeNull();
+    await screen.unmount();
+
+    // Epic's test system gone from both lists: its connection is drawn as the provider's row.
+    resetSnapshot();
+    const gone: ConnectionProvider = {
+      ...EHR_TODAY,
+      vendors: [],
+      vendorChoices: EHR_TODAY.vendorChoices!.filter((choice) => choice.id !== 'epic-test'),
+    };
+    await draw([[SIGN_IN_AGAIN]], gone);
+    const earlier = within(screen.getByTestId('connection-row-ehr-fhir-epic-test'));
+    expect(earlier.getByText('EHR')).toBeTruthy();
+    expect(earlier.getByText('Needs attention')).toBeTruthy();
+    expect(within(screen.getByTestId('connection-action-ehr-fhir-epic-test')).getByText('Disconnect')).toBeTruthy();
+    expect(screen.queryByText('Sign in again')).toBeNull();
+  });
 });
 
 describe("a vendor's Connect (ADR-0055; the owner's approved words)", () => {

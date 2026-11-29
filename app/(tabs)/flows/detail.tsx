@@ -368,7 +368,8 @@ export function WorkflowDetail({ detailPath }: { detailPath: ArchivedFlowPath })
   const declared = entry?.requiredConnections ?? [];
   const optional = new Set(vendorFields.length > 0 ? declared.filter((c) => c.optional).map((c) => c.providerId) : []);
   // A connection is named by its vendor where it names one — the EHR's "Epic", not "EHR" (Round 22,
-  // backend ADR-0055; `connectionFace`) — else as the flow names it.
+  // backend ADR-0055; `connectionFace`) — else as the flow names it. "Connect {names} first." names
+  // each account it is owed the same way, else by the provider's name, as before.
   const faceOf = (providerId: string) =>
     connectionFace(
       providers.get(providerId),
@@ -509,7 +510,7 @@ export function WorkflowDetail({ detailPath }: { detailPath: ArchivedFlowPath })
           onPress={pressed(() => router.push('/(tabs)/settings/connections'))}
           suppressHighlighting
           style={[styles.owed, { color: palette.accentRamp[300] }]}>
-          {connectFirst(owed.map((c) => c.name).join(', '))}
+          {connectFirst(owed.map((c) => connectionFace(providers.get(c.id), connectionOf(c.id), c.name).name).join(', '))}
         </Text>
       ) : null}
     </View>

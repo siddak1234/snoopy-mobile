@@ -361,11 +361,11 @@ export default function SetupScreen() {
       const owed = new Map(
         required
           .filter((connection) => !connected.has(connection.providerId))
-          .map((connection) => [connection.providerId, connection.displayName]),
+          .map((connection) => [connection.providerId, nameOf(connection.providerId)]),
       );
       for (const providerId of placed?.unmetConnections ?? []) {
         if (!optional.has(providerId) && !connected.has(providerId) && !owed.has(providerId)) {
-          owed.set(providerId, providers.get(providerId)?.displayName ?? providerId);
+          owed.set(providerId, nameOf(providerId));
         }
       }
       if (owed.size > 0) return connectFirst([...owed.values()].join(', '));
