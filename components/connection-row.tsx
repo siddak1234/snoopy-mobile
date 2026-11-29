@@ -2,6 +2,7 @@ import { Prohibit, type Icon } from 'phosphor-react-native';
 import React from 'react';
 import { Image, StyleSheet, View, type AccessibilityRole, type AccessibilityState } from 'react-native';
 
+import { EpicLogo } from '@/components/epic-logo';
 import { ProviderGlyph } from '@/components/nocturne/oauth-button';
 import { Pressable } from '@/components/pressable';
 import { Text } from '@/components/text';
@@ -18,14 +19,19 @@ export const CONNECTION_ROW_MIN_HEIGHT = 64;
 export const CONNECTION_BUTTON_REACH = 8;
 
 /**
- * A vendor's mark at the row's 24 × 24 (Build 21, spec A4; the session's S12):
- * QuickBooks' round symbol, the design's Google glyph, or the icon set's glyph
- * for any other name — never a wordmark, so every row lines up.
+ * A vendor's mark in the row's 24 × 24 box (Build 21, spec A4; the session's
+ * S12), the same box in every row: QuickBooks' round symbol, the design's
+ * Google glyph, an EHR vendor's own mark (Round 22, backend ADR-0055 — how a
+ * mark is drawn is `snoopy-backend/providers/README.md`, "The face"), or the
+ * icon set's glyph for any other name. A mark that is no square — Epic's
+ * wordmark — is fitted inside the box, never stretched or cropped; one whose
+ * rules allow only certain backgrounds (`backing`, athenahealth's) has that
+ * colour filling its box where the card is another colour, the dark palette's.
  */
 export function ConnectionMark({ icon, testID }: { icon: string | null | undefined; testID?: string }) {
   const { palette } = useTheme();
   const mark = brandMarkFor(icon);
-  if (mark?.kind === 'image') {
+  if (mark?.kind === 'image' && !mark.backing) {
     return (
       <Image
         testID={testID}
@@ -35,6 +41,26 @@ export function ConnectionMark({ icon, testID }: { icon: string | null | undefin
         resizeMode="contain"
         style={styles.mark}
       />
+    );
+  }
+  if (mark?.kind === 'image' && mark.backing) {
+    const backed = palette.surface.toLowerCase() !== mark.backing.toLowerCase();
+    return (
+      <View
+        testID={testID}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={mark.alt}
+        style={[styles.markBox, backed && { backgroundColor: mark.backing }]}>
+        <Image source={mark.source} resizeMode="contain" style={styles.mark} />
+      </View>
+    );
+  }
+  if (mark?.kind === 'vector') {
+    return (
+      <View testID={testID} accessibilityRole="image" accessibilityLabel={mark.alt} style={styles.markBox}>
+        <EpicLogo size={iconSize.row} />
+      </View>
     );
   }
   if (mark?.kind === 'glyph') {

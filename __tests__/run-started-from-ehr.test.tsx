@@ -5,7 +5,8 @@ import ActivityScreen from '@/app/(tabs)/activity/index';
 import RunScreen from '@/app/(tabs)/activity/run';
 import RunDetailsScreen from '@/app/(tabs)/activity/run-details';
 import type { Run } from '@/lib/platform/runs';
-import { catalogIndex, startedFromEhr, toRunFacts, toRunRow } from '@/lib/view/runs';
+import type { Connection, ConnectionProvider } from '@/lib/platform/catalog';
+import { catalogIndex, providerNameIn, startedFromEhr, toRunFacts, toRunRow } from '@/lib/view/runs';
 import { fakePlatform } from '@/test/fake-platform';
 import { catalogPayload, flowCatalogPayload, routePlatform, runDetailPayload, runsPayload, signedInSession } from '@/test/platform';
 import { renderWithProviders, setMockParams } from '@/test/render';
@@ -99,5 +100,45 @@ describe('a run its EHR started', () => {
     const followOn: Run = { ...started, origin: 'approval-continuation' };
     expect(toRunFacts(started).find((fact) => fact.label === 'Trigger')?.value).toBe('Triggered');
     expect(toRunFacts(followOn).find((fact) => fact.label === 'Trigger')?.value).toBe('After approval');
+  });
+});
+
+/**
+ * Round 22's four EHRs (backend ADR-0055): a run's page names a connection —
+ * a setting step's line, an approval a disconnect expired — by the vendor the
+ * workspace's connection signed in to, from the providers and connections read
+ * beside the run (`useRunDetail`): "Epic (test system)", not the flow's "EHR".
+ * Unread, or a connection with no vendor, the catalog's name, as before.
+ */
+describe("a run's page names its EHR by the vendor signed in to", () => {
+  const entry = { requiredConnections: [{ providerId: 'ehr-fhir', displayName: 'EHR', purpose: 'Reads visit notes.', optional: true }] };
+  const ehr = {
+    providerId: 'ehr-fhir',
+    displayName: 'EHR',
+    description: 'Reads and writes visit notes in your EHR.',
+    icon: 'FirstAid',
+    scopes: [],
+    authType: 'smart-launch',
+    vendorChoices: [{ id: 'epic-test', label: 'Epic (test system)', icon: 'EpicLogo', available: true }],
+  } as ConnectionProvider;
+  const connection = {
+    id: 'c-ehr',
+    providerId: 'ehr-fhir',
+    workspaceId: 'w',
+    externalAccount: { displayName: 'fhir.epic.example' },
+    status: 'connected',
+    requiredScopes: [],
+    grantedScopes: [],
+    usedByCount: 0,
+    vendor: 'epic-test',
+  } as Connection;
+
+  it('its vendor when its connection names one; else the catalog\'s name; unread, the catalog\'s name', () => {
+    expect(providerNameIn(entry, 'ehr-fhir', { providers: [ehr], connections: [connection] })).toBe('Epic (test system)');
+    expect(providerNameIn(entry, 'ehr-fhir', { providers: [ehr], connections: [{ ...connection, vendor: undefined }] })).toBe('EHR');
+    expect(providerNameIn(entry, 'ehr-fhir', null)).toBe('EHR');
+    expect(providerNameIn(entry, 'ehr-fhir')).toBe('EHR');
+    // Any other provider: as the catalog names it.
+    expect(providerNameIn(entry, 'quickbooks', { providers: [ehr], connections: [connection] })).toBe('quickbooks');
   });
 });

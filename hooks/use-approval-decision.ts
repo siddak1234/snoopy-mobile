@@ -4,8 +4,9 @@ import { useSession, workspaceIfShown } from '@/hooks/use-session';
 import { WORKSPACE_CHANGED, refusalMessage } from '@/lib/content/refusals';
 import { DECISION_NOT_SAVED, REVIEW_NOT_SAVED } from '@/lib/content/screen-states';
 import { decideApproval, decideReview, type AnsweredDecision } from '@/lib/platform/automations';
-import { readConnectionProviders } from '@/lib/platform/catalog';
+import { readConnectionProviders, readConnections } from '@/lib/platform/catalog';
 import { newIdempotencyKey } from '@/lib/platform/client';
+import { connectionFace } from '@/lib/view/ehr-connection';
 import { approveExpiredBy, expiredByDisconnect } from '@/lib/view/runs';
 
 /** The API's two answers: Approve, and Deny (`rejected`; S6). */
@@ -28,14 +29,26 @@ export type ExpiredLines = { title: string; next: string };
  * names it, from one read of the providers made on this refusal only (its id
  * when they cannot be read) — the website's `expiredApproval`. Null for any
  * other refusal, a plain expiry included, which keeps the platform's words.
+ * An EHR is named by the vendor its connection signed in to, read with them
+ * (Round 22, backend ADR-0055; `connectionFace`); unread, the provider's name.
  */
-async function expiredApproval(error: unknown): Promise<ExpiredLines | null> {
+async function expiredApproval(error: unknown, workspaceId: string): Promise<ExpiredLines | null> {
   const providerId = approveExpiredBy(error);
   if (!providerId) return null;
-  const listed = await readConnectionProviders().then(
-    ({ providers }) => providers.find((provider) => provider.providerId === providerId)?.displayName,
-    () => undefined,
-  );
+  const [listedProviders, held] = await Promise.all([
+    readConnectionProviders().then(
+      ({ providers }) => (Array.isArray(providers) ? providers : []),
+      () => [],
+    ),
+    readConnections(workspaceId).then(
+      ({ connections }) => (Array.isArray(connections) ? connections : []),
+      () => [],
+    ),
+  ]);
+  const provider = listedProviders.find((each) => each.providerId === providerId);
+  const listed = provider
+    ? connectionFace(provider, held.find((each) => each.providerId === providerId), provider.displayName).name
+    : undefined;
   return expiredByDisconnect(
     { status: 'expired', expiredBy: { reason: 'connection-disconnected', providerId } },
     () => listed ?? providerId,
@@ -77,7 +90,7 @@ export function useApprovalDecision(shownWorkspaceId: string | null | undefined)
       intentOf: string,
       post: (workspaceId: string, key: string) => Promise<unknown>,
       said: (error: unknown) => string,
-      over?: (error: unknown) => Promise<ExpiredLines | null>,
+      over?: (error: unknown, workspaceId: string) => Promise<ExpiredLines | null>,
     ): Promise<DecisionOutcome> => {
       if (saving.current.has(approvalId)) return 'refused';
       const workspaceId = workspaceIfShown(session, shownWorkspaceId ?? null);
@@ -101,7 +114,7 @@ export function useApprovalDecision(shownWorkspaceId: string | null | undefined)
         delete intentKeys.current[approvalId];
         return 'saved';
       } catch (error) {
-        const lines = over ? await over(error) : null;
+        const lines = over ? await over(error, workspaceId) : null;
         if (lines) {
           delete intentKeys.current[approvalId];
           setExpired((previous) => ({ ...previous, [approvalId]: lines }));

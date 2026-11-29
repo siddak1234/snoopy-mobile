@@ -26,10 +26,13 @@ const { connectProviderWithKey } = jest.requireMock('@/lib/platform/connections'
  * Round 21 stage 2, D1 (backend ADR-0050): an EHR — a SMART Backend Services
  * provider (`authType: smart-backend`) — is connected in Connections' key form,
  * as a pasted key is: its one field the clinic's FHIR address (its
- * `credentialFields`), a vendor picker only when the platform lists two or
- * more `vendors`, and "Verify and connect". Connected, its row says the
- * clinic's host — on Connections and on Set up's integration row alike. The
- * website's Connections panel and vendor rows, in the same words.
+ * `credentialFields`), and "Verify and connect". Since Round 22's four EHRs
+ * (backend ADR-0055) each vendor is its own row — from a platform before
+ * `vendorChoices`, each of `vendors` — and its Connect opens the key form for
+ * that vendor, which it sends: ~~a vendor picker for two or more~~. Connected,
+ * its vendor's row says the clinic's host — on Connections and on Set up's
+ * integration row alike. The website's Connections panel and vendor rows, in
+ * the same words.
  */
 
 const ADDRESS = 'https://fhir.clinic.example/api/FHIR/R4';
@@ -55,6 +58,7 @@ const CONNECTED: Connection = {
   requiredScopes: [],
   grantedScopes: [],
   usedByCount: 0,
+  vendor: 'epic',
 };
 
 function route(provider: ConnectionProvider, connections: Connection[] = []) {
@@ -64,10 +68,10 @@ function route(provider: ConnectionProvider, connections: Connection[] = []) {
   });
 }
 
-async function openForm(provider: ConnectionProvider = EHR) {
+async function openForm(provider: ConnectionProvider = EHR, row = 'connection-action-ehr-fhir-epic-test') {
   route(provider);
   await renderWithProviders(<ConnectionsScreen />, sessionAs('owner'));
-  await fireEvent.press(await screen.findByTestId('connection-action-ehr-fhir'));
+  await fireEvent.press(await screen.findByTestId(row));
   return within(await screen.findByTestId('connection-dialog'));
 }
 
@@ -80,15 +84,14 @@ beforeEach(() => {
 });
 
 describe("an EHR's Connect (smart-backend)", () => {
-  it('opens the key form: the FHIR address, and the vendor picker for two vendors — the one picked is sent beside the address', async () => {
+  it("each vendor is its own row, and its Connect opens the key form for it — the FHIR address, no picker — sending that vendor beside the address", async () => {
     connectProviderWithKey.mockResolvedValue({ connection: CONNECTED });
-    const dialog = await openForm();
-    expect(dialog.getByText('Connect EHR')).toBeTruthy();
+    const dialog = await openForm(EHR, 'connection-action-ehr-fhir-epic');
+    expect(screen.getByTestId('connection-row-ehr-fhir-epic-test')).toBeTruthy();
+    expect(dialog.getByText('Connect Epic')).toBeTruthy();
     expect(dialog.getByText('FHIR address')).toBeTruthy();
-    expect(dialog.getByText('Epic (test system)')).toBeTruthy();
-    expect(dialog.getByText('Epic')).toBeTruthy();
+    expect(dialog.queryByText('Epic (test system)')).toBeNull();
 
-    await fireEvent.press(dialog.getByText('Epic'));
     await fireEvent.changeText(dialog.getByLabelText('FHIR address'), `  ${ADDRESS} `);
     await fireEvent.press(dialog.getByText('Verify and connect'));
 
@@ -101,10 +104,11 @@ describe("an EHR's Connect (smart-backend)", () => {
     );
   });
 
-  it('one vendor: no picker, and that vendor is sent', async () => {
+  it('one vendor: its row alone, and that vendor is sent', async () => {
     connectProviderWithKey.mockResolvedValue({ connection: CONNECTED });
     const dialog = await openForm({ ...EHR, vendors: [{ id: 'epic-test', label: 'Epic (test system)' }] });
-    expect(dialog.queryByText('Epic (test system)')).toBeNull();
+    expect(screen.queryByTestId('connection-row-ehr-fhir-epic')).toBeNull();
+    expect(dialog.getByText('Connect Epic (test system)')).toBeTruthy();
     await fireEvent.changeText(dialog.getByLabelText('FHIR address'), ADDRESS);
     await fireEvent.press(dialog.getByText('Verify and connect'));
     await waitFor(() => expect(connectProviderWithKey).toHaveBeenCalledTimes(1));
@@ -125,13 +129,13 @@ describe("an EHR's Connect (smart-backend)", () => {
     expect(screen.getByTestId('connection-dialog')).toBeTruthy();
   });
 
-  it("connected, its row says the clinic's host, and its button is Disconnect", async () => {
+  it("connected, its vendor's row says the clinic's host, and its button is Disconnect", async () => {
     route(EHR, [CONNECTED]);
     await renderWithProviders(<ConnectionsScreen />, sessionAs('owner'));
-    const row = within(await screen.findByTestId('connection-row-ehr-fhir'));
+    const row = within(await screen.findByTestId('connection-row-ehr-fhir-epic'));
     expect(row.getByText('fhir.clinic.example')).toBeTruthy();
     expect(row.queryByText('Connected')).toBeNull();
-    expect(within(screen.getByTestId('connection-action-ehr-fhir')).getByText('Disconnect')).toBeTruthy();
+    expect(within(screen.getByTestId('connection-action-ehr-fhir-epic')).getByText('Disconnect')).toBeTruthy();
   });
 
   it("on Set up, a connected EHR's integration row says the clinic's host too, as the website's (connectionLine, by authType)", async () => {
@@ -148,7 +152,7 @@ describe("an EHR's Connect (smart-backend)", () => {
       />,
       sessionAs('owner'),
     );
-    const row = within(screen.getByTestId('vendor-ehr-fhir'));
+    const row = within(screen.getByTestId('vendor-ehr-fhir-epic'));
     expect(row.getByText('fhir.clinic.example')).toBeTruthy();
     expect(row.queryByText('Connected')).toBeNull();
   });
@@ -164,7 +168,7 @@ describe("an EHR's Connect (smart-backend)", () => {
       authType: 'api-key',
       credentialFields: [{ name: 'apiKey', label: 'API key', secret: true }],
     };
-    const dialog = await openForm(twilio);
+    const dialog = await openForm(twilio, 'connection-action-ehr-fhir');
     await fireEvent.changeText(dialog.getByLabelText('API key'), 'k-1');
     await fireEvent.press(dialog.getByText('Verify and connect'));
     await waitFor(() => expect(connectProviderWithKey).toHaveBeenCalledTimes(1));

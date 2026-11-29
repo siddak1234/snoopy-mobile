@@ -15,7 +15,7 @@ import type { Connection, ConnectionProvider } from '@/lib/platform/catalog';
 import { connectOAuthProvider } from '@/lib/platform/connections';
 import { invalidateShared } from '@/lib/platform/snapshot';
 import { connectionLine, needsNoConnect, providerConnected, toConnectionRow } from '@/lib/view/catalog';
-import { opensSignInForm } from '@/lib/view/ehr-connection';
+import { drawsVendorRows, ehrRows, opensSignInForm } from '@/lib/view/ehr-connection';
 
 /** The choice that saves the details only: no vendor (backend `CONNECTION_NONE`). */
 export const NONE = 'none';
@@ -35,21 +35,29 @@ export const NONE = 'none';
  * once — then chosen; cancelled or not completed, it stays unchosen and says
  * so under its row, in the existing words (the owner's build 20 item 2: "If i
  * need to connect then after i click and connection happens then it shoukd
- * take me back"). An EHR a person signs in to (`smart-launch`, Round 22;
- * backend ADR-0054) is signed in to the same way, here: its sign-in form
- * (`EhrSignInDialog`) opens over this screen, and signed in it is chosen —
- * the sign-in comes back to the Set up or Connect integration it started on,
- * as Settings › Connections' comes back to Connections (the session's parity
- * decision D4); the form closed, or the EHR's page, it stays unchosen and the
- * connections are read again. A vendor that takes a pasted key is connected
- * where its key is pasted, Settings › Connections. For a member a vendor not
- * connected is no choice: "Ask an owner or admin to connect it."
+ * take me back"). **An EHR is its vendors' rows** (Round 22, backend ADR-0055;
+ * how each is drawn has one home, `snoopy-backend/providers/README.md`, "The
+ * face"): one row per `vendorChoices` entry, its mark, its label and its state
+ * (`ehrRows`), then None — never the provider's own "EHR". The workspace's one
+ * EHR connection is its vendor's row, and a tap on it, connected, chooses the
+ * EHR for this flow; a tap on another vendor available to an owner or admin
+ * opens that vendor's connect dialog (`EhrSignInDialog`: Replace first while
+ * another vendor's connection is live, its card, its sign-in) over this screen,
+ * and signed in it is chosen — the sign-in comes back to the Set up or Connect
+ * integration it started on, as Settings › Connections' comes back to
+ * Connections (the session's parity decision D4); closed, it stays unchosen
+ * and the connections are read again. A vendor not available yet says so and
+ * is no choice. A flow uses only the EHR chosen in it, or None. A vendor that
+ * takes a pasted key is connected where its key is pasted, Settings ›
+ * Connections. For a member a vendor not connected is no choice: "Ask an owner
+ * or admin to connect it."
  *
- * `readOnly` (round 23, B3 — only an organization's owners and admins change a
- * flow's integration; backend ADR-0043): no row is a choice, None and connected
- * vendors too, and the list ends "Only an owner or admin can change the
- * integration." Connect integration passes it for a member; Set up for a member
- * changing a flow already on (adding a flow stays any member's, ADR-0036).
+ * `readOnly` (round 23, B3 — only an organization's owners and admins add or
+ * change a flow and its integration; backend ADR-0043): no row is a choice,
+ * None and connected vendors too, and the list ends "Only an owner or admin can
+ * change the integration." Connect integration and Set up pass it for a member.
+ * ~~Set up only for a flow already on (adding a flow stays any member's,
+ * ADR-0036)~~ — stale since only an owner or admin adds a flow.
  */
 export function VendorChoice({
   vendors,
@@ -84,8 +92,8 @@ export function VendorChoice({
   const router = useRouter();
   const session = useSession();
   const [connecting, setConnecting] = useState<string | null>(null);
-  // An EHR's sign-in form, open over the choice, by its provider id.
-  const [signingIn, setSigningIn] = useState<string | null>(null);
+  // An EHR vendor's connect dialog, open over the choice, by its provider and the vendor tapped.
+  const [signingIn, setSigningIn] = useState<{ providerId: string; vendorId: string } | null>(null);
   const [rowError, setRowError] = useState<{ providerId: string; message: string } | null>(null);
   const busy = saving ?? connecting;
   const connectionOf = (providerId: string) => connections.find((connection) => connection.providerId === providerId);
@@ -99,10 +107,6 @@ export function VendorChoice({
       return;
     }
     if (!provider) return;
-    if (opensSignInForm(provider.authType)) {
-      setSigningIn(choice);
-      return;
-    }
     if (provider.authType !== 'oauth2') {
       router.push('/(tabs)/settings/connections');
       return;
@@ -140,15 +144,67 @@ export function VendorChoice({
     if (shownWorkspaceId) invalidateShared(shownWorkspaceId, ['connections', 'subscriptions']);
     onConnectionsChanged?.();
   };
-  const signInProvider = signingIn ? providers.get(signingIn) : undefined;
+  const signInProvider = signingIn ? providers.get(signingIn.providerId) : undefined;
 
   const check = (on: boolean, testID: string) =>
     on ? <CheckCircle testID={testID} size={iconSize.row} weight="fill" color={palette.accent} /> : null;
+
+  /** An EHR's rows (ADR-0055): its vendors, the workspace's connection on its own vendor's row. */
+  const ehrChoice = (providerId: string, provider: ConnectionProvider) => {
+    const vendorRows = ehrRows(provider, connectionOf(providerId));
+    return vendorRows.map((vendorRow) => {
+      const id = `${providerId}-${vendorRow.vendorId || 'connection'}`;
+      // Its connection, signed in: a tap chooses the EHR for this flow.
+      const usable = vendorRow.current && vendorRow.state === 'connected';
+      // Another vendor, or its own needing a new sign-in: a tap signs in to it, for an owner or admin.
+      const signsIn =
+        opensSignInForm(provider.authType) &&
+        vendorRow.available &&
+        (vendorRow.current ? vendorRow.state === 'attention' : vendorRow.state === 'not-connected');
+      const tappable = !readOnly && (usable || (signsIn && canManage));
+      const isChosen = chosen === providerId && vendorRow.current;
+      const line =
+        busy === providerId && vendorRow.current
+          ? { text: VENDOR_SAVING, tone: 'muted' as const }
+          : signsIn && !canManage
+            ? { text: VENDOR_ASK_ADMIN, tone: 'muted' as const }
+            : { text: vendorRow.line, tone: vendorRow.lineTone };
+      return (
+        <View key={id} style={{ borderBottomWidth: 1, borderBottomColor: palette.divider }}>
+          <ConnectionRow
+            testID={`vendor-${id}`}
+            accessibilityRole="radio"
+            accessibilityLabel={vendorRow.label}
+            accessibilityState={{ selected: isChosen, disabled: !tappable || (busy !== null && busy !== providerId) }}
+            mark={<ConnectionMark icon={vendorRow.icon} testID={`vendor-mark-${id}`} />}
+            name={vendorRow.label}
+            line={line.text}
+            lineTone={line.tone}
+            disabled={!tappable || busy !== null}
+            onPress={
+              tappable
+                ? () => {
+                    if (busy) return;
+                    setRowError(null);
+                    if (usable) onChoose(providerId);
+                    else setSigningIn({ providerId, vendorId: vendorRow.vendorId });
+                  }
+                : undefined
+            }
+            right={check(isChosen, `vendor-chosen-${id}`)}
+          />
+        </View>
+      );
+    });
+  };
 
   return (
     <View testID="vendor-choice">
       {vendors.map((vendor) => {
         const provider = providers.get(vendor.providerId);
+        if (provider && drawsVendorRows(provider)) {
+          return <React.Fragment key={vendor.providerId}>{ehrChoice(vendor.providerId, provider)}</React.Fragment>;
+        }
         const connection = connectionOf(vendor.providerId);
         const connected = providerConnected(provider, connection);
         const isChosen = chosen === vendor.providerId;
@@ -202,9 +258,10 @@ export function VendorChoice({
           {VENDOR_ADMIN_ONLY}
         </Text>
       ) : null}
-      {signInProvider ? (
+      {signInProvider && signingIn ? (
         <EhrSignInDialog
           row={toConnectionRow(signInProvider, connectionOf(signInProvider.providerId))}
+          vendorId={signingIn.vendorId}
           loadedFor={shownWorkspaceId}
           onClose={() => setSigningIn(null)}
           onEnded={(outcome) => {

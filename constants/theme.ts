@@ -150,6 +150,24 @@ export const status = {
   knobShadowOpacity: 0.3,
 } as const;
 
+/**
+ * Vendors' own colours, drawn only inside their marks, never as the app's
+ * (Round 22, backend ADR-0055; the face's one home is
+ * `snoopy-backend/providers/README.md`, "The face"; each vendor's rules are its
+ * `providers/ehr/<vendor>.md` section 9).
+ */
+export const vendorMarkColor = {
+  /** The one fill of Epic's "Epic Logo.svg" (the open.epic press kit), unaltered (`components/epic-logo.tsx`). */
+  epicRed: '#d31e47',
+  /**
+   * White behind athenahealth's brand symbol where the card is not white — the
+   * dark palette's: "The brand symbol should only ever be used on white, cream
+   * or hero purple backgrounds." No reversed symbol is published. The
+   * session's choice of the three: white, athenahealth's own first example.
+   */
+  athenahealthBacking: '#ffffff',
+} as const;
+
 /** Inter, loaded via @expo-google-fonts/inter (design: --font-heading/body,
  *  heading weight 500 — hierarchy is size and space, never bolder). */
 export const fonts = {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useResource } from '@/hooks/use-resource';
 import { activeWorkspaceId, useSession } from '@/hooks/use-session';
 import { readItem } from '@/lib/platform/automations';
-import { readCatalog } from '@/lib/platform/catalog';
+import { readCatalog, readConnectionProviders, readConnections } from '@/lib/platform/catalog';
 import { PlatformNotConfiguredError } from '@/lib/platform/problem';
 import {
   readAllApprovals,
@@ -51,7 +51,10 @@ import {
  * (`RunDetail.connectionChoices`, the stage 1 spec's S1-16, backend §12.1
  * #290) over the flow's settings; a run made before they were saved follows
  * the flow's settings, as before; its run fields name its files
- * (build 28, F7). The live list first, an archived flow's only when
+ * (build 28, F7). A connection is named by its vendor where the workspace's
+ * connection names one — the EHR's "Epic", not "EHR" (Round 22, backend
+ * ADR-0055; `providerNameIn`) — from the providers and connections read beside
+ * the run (`held`); either unreadable, the catalog's name, never the page. The live list first, an archived flow's only when
  * the run's flow is not in it; a flow that cannot be read costs those their
  * words, never the page.
  *
@@ -97,7 +100,7 @@ export function useRunDetail(runId: string | undefined, { withItem = false }: { 
     freshApprovals.current = false;
     try {
       if (!runId || !openedIn) throw new PlatformNotConfiguredError();
-      const [run, catalog, approvals, live, role] = await Promise.all([
+      const [run, catalog, approvals, live, role, held] = await Promise.all([
         readRun(openedIn, runId),
         readCatalog(openedIn),
         // Unreadable, the page still draws (round 24 P6): a held step says why, with no buttons.
@@ -114,6 +117,12 @@ export function useRunDetail(runId: string | undefined, { withItem = false }: { 
           ({ workspaces }) => workspaces.find((workspace) => workspace.id === openedIn)?.role ?? null,
           () => null,
         ),
+        // Each connection's vendor, to name it (ADR-0055); unread, the catalog's names.
+        Promise.all([readConnectionProviders(), readConnections(openedIn)]).then(
+          ([{ providers }, { connections }]) =>
+            Array.isArray(providers) && Array.isArray(connections) ? { providers, connections } : null,
+          () => null,
+        ),
       ]);
       const entry = catalog.automations.find((a) => a.templateId === run.run.templateId);
       const own = (rows: Subscription[] | null) => rows?.find((row) => row.id === run.run.subscriptionId);
@@ -121,7 +130,7 @@ export function useRunDetail(runId: string | undefined, { withItem = false }: { 
         own(live) ?? (live === null ? undefined : own((await readRemovedSubscriptionsOrNone(openedIn)).subscriptions));
       // Its verdict's colour and word, in its flow's own words (Round 21, the owner's Q5; plan Open 5).
       const verdict = runVerdict(run.run, flow?.items?.verdictWords);
-      return { detail: run, entry, approvals: approvals ?? [], approvalsRead: approvals !== null, flow, role, verdict };
+      return { detail: run, entry, approvals: approvals ?? [], approvalsRead: approvals !== null, flow, role, verdict, held };
     } finally {
       setReads((n) => n + 1);
       if (fresh) setApprovalReads((n) => n + 1);
@@ -192,7 +201,7 @@ export function useRunDetail(runId: string | undefined, { withItem = false }: { 
       ? {
           setup: liveRun.flow.setup ?? liveRun.entry?.setup ?? [],
           config: { ...liveRun.flow.config, ...liveRun.detail.connectionChoices },
-          providerName: (providerId) => providerNameIn(liveRun.entry, providerId),
+          providerName: (providerId) => providerNameIn(liveRun.entry, providerId, liveRun.held),
         }
       : undefined;
   const batch = liveRun ? batchStepsFor(liveRun.detail.run, liveRun.entry) : undefined;

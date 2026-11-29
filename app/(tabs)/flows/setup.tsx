@@ -75,6 +75,7 @@ import {
   toConnectionRow,
   withoutArchived,
 } from '@/lib/view/catalog';
+import { connectionFace } from '@/lib/view/ehr-connection';
 import {
   acceptanceRefusal,
   contractStep,
@@ -281,10 +282,15 @@ export default function SetupScreen() {
   );
   const required = connections.filter((connection) => !optional.has(connection.providerId));
   const choiceOf = (field: (typeof setup)[number]) => choices[field.key] ?? chosenVendor(field, placed?.config);
+  // Named by its vendor where its connection names one (Round 22, backend ADR-0055; `connectionFace`).
   const nameOf = (providerId: string) =>
-    connections.find((connection) => connection.providerId === providerId)?.displayName ??
-    providers.get(providerId)?.displayName ??
-    providerId;
+    connectionFace(
+      providers.get(providerId),
+      held.find((connection) => connection.providerId === providerId),
+      connections.find((connection) => connection.providerId === providerId)?.displayName ??
+        providers.get(providerId)?.displayName ??
+        providerId,
+    ).name;
   // A provider that needs no key (B5) has no Connect step: no row, and it counts as connected.
   const requiredRows = required.flatMap((connection) => {
     const provider = providers.get(connection.providerId);
@@ -477,7 +483,13 @@ export default function SetupScreen() {
           (providerId) => !optional.has(providerId) && !connected.has(providerId),
         );
         if (stillOwed.length > 0) {
-          setActionError(connectFirst(stillOwed.map((id) => providers.get(id)?.displayName ?? id).join(', ')));
+          setActionError(
+            connectFirst(
+              stillOwed
+                .map((id) => connectionFace(providers.get(id), held.find((c) => c.providerId === id), providers.get(id)?.displayName ?? id).name)
+                .join(', '),
+            ),
+          );
           return;
         }
       }

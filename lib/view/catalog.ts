@@ -173,6 +173,11 @@ export type ConnectionView = {
   provider: ConnectionProvider;
   providerId: string;
   connectionId?: string;
+  /**
+   * The workspace's connection to it, as read: an EHR's rows read its `vendor`
+   * and state (`ehrRows`, `lib/view/ehr-connection.ts`; Round 22, backend ADR-0055).
+   */
+  connection?: Connection;
   authType: ConnectionProvider['authType'];
   credentialFields: NonNullable<ConnectionProvider['credentialFields']>;
   /** The provider's icon name: its own mark, or the icon set's. */
@@ -396,7 +401,7 @@ export function toConnectionRow(provider: ConnectionProvider, connection: Connec
   return {
     provider,
     providerId: provider.providerId,
-    ...(connection ? { connectionId: connection.id } : {}),
+    ...(connection ? { connectionId: connection.id, connection } : {}),
     authType: provider.authType,
     credentialFields: provider.credentialFields ?? [],
     iconName: provider.icon,

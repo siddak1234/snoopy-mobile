@@ -253,6 +253,8 @@ describe("the run's page: an Approve a disconnect expired (S1-8b)", () => {
     expect(screen.getByTestId('run-blocks')).toBeTruthy();
     expect(screen.queryByTestId('run-decision-block')).toBeNull();
     expect(screen.queryByText('Approve')).toBeNull();
-    expect(fake.to(PROVIDERS)).toHaveLength(0);
+    // ~~No providers read~~ since Round 22's four EHRs (backend ADR-0055): the run's page reads the
+    // providers once with the run, to name a connection by its vendor (`useRunDetail`, `providerNameIn`).
+    expect(fake.to(PROVIDERS)).toHaveLength(1);
   });
 });

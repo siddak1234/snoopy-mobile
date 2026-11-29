@@ -30,12 +30,13 @@ import {
 } from '@/lib/content/screen-states';
 import type { AnsweredDecision, OfferedDecision } from '@/lib/platform/automations';
 
-import type { CatalogEntry } from '@/lib/platform/catalog';
+import type { CatalogEntry, Connection, ConnectionProvider } from '@/lib/platform/catalog';
 import type { InboxNotification } from '@/lib/platform/notifications';
 import { PlatformError } from '@/lib/platform/problem';
 import type { Approval, Run, RunDetail } from '@/lib/platform/runs';
 import { EMPTY, dateTime, expiresIn, relativeTime, relativeTimeAgo } from './format';
 import { chosenProvider, stepTitle, type StepField, type StepHeading } from './pipeline';
+import { connectionFace } from './ehr-connection';
 import { decides, type WorkspaceRole } from './roles';
 import { runOriginLabel, statusLabel, statusTone, type StatusPillLabel, type StatusTone } from './status';
 
@@ -200,9 +201,25 @@ export function jobReviewTally(
   return answersTally(reviewAnswers(jobApproval(run, approvals)));
 }
 
-/** A provider's name as the catalog lists the flow's connections, else its id. */
-export function providerNameIn(entry: Pick<CatalogEntry, 'requiredConnections'> | undefined, providerId: string): string {
-  return entry?.requiredConnections?.find((connection) => connection.providerId === providerId)?.displayName ?? providerId;
+/**
+ * A provider's name on a run's page: its connection's vendor where the
+ * workspace's connection names one — "Epic", not "EHR" (Round 22, backend
+ * ADR-0055; `connectionFace`) — else as the catalog lists the flow's
+ * connections, else its id. `held` is the providers and connections read with
+ * the run; absent or unread, the catalog's name, as before.
+ */
+export function providerNameIn(
+  entry: Pick<CatalogEntry, 'requiredConnections'> | undefined,
+  providerId: string,
+  held?: { providers: readonly ConnectionProvider[]; connections: readonly Connection[] } | null,
+): string {
+  const listed = entry?.requiredConnections?.find((connection) => connection.providerId === providerId)?.displayName ?? providerId;
+  if (!held) return listed;
+  return connectionFace(
+    held.providers.find((provider) => provider.providerId === providerId),
+    held.connections.find((connection) => connection.providerId === providerId),
+    listed,
+  ).name;
 }
 
 /**

@@ -67,6 +67,7 @@ import {
   toRemovedFlows,
   type FlowView,
 } from '@/lib/view/catalog';
+import { connectionFace } from '@/lib/view/ehr-connection';
 import { EMPTY, count } from '@/lib/view/format';
 import { recipientsLine } from '@/lib/view/flow-email';
 import { flowStepPlan } from '@/lib/view/pipeline';
@@ -366,8 +367,15 @@ export function WorkflowDetail({ detailPath }: { detailPath: ArchivedFlowPath })
   const vendorFields = connectionFields(setupFields);
   const declared = entry?.requiredConnections ?? [];
   const optional = new Set(vendorFields.length > 0 ? declared.filter((c) => c.optional).map((c) => c.providerId) : []);
-  const nameOf = (providerId: string) =>
-    declared.find((c) => c.providerId === providerId)?.displayName ?? providers.get(providerId)?.displayName ?? providerId;
+  // A connection is named by its vendor where it names one — the EHR's "Epic", not "EHR" (Round 22,
+  // backend ADR-0055; `connectionFace`) — else as the flow names it.
+  const faceOf = (providerId: string) =>
+    connectionFace(
+      providers.get(providerId),
+      connectionOf(providerId),
+      declared.find((c) => c.providerId === providerId)?.displayName ?? providers.get(providerId)?.displayName ?? providerId,
+    );
+  const nameOf = (providerId: string) => faceOf(providerId).name;
   // What it is owed: a chosen vendor not connected, then each account it cannot run without.
   const vendorOwed = vendorFields
     .map((field) => chosenVendor(field, subscription.config))
@@ -405,7 +413,7 @@ export function WorkflowDetail({ detailPath }: { detailPath: ArchivedFlowPath })
         <ConnectionRow
           testID={`flow-vendor-${key}`}
           accessibilityLabel={`${none ? 'None' : nameOf(chosen)}: change the integration`}
-          mark={none ? <NoneMark /> : <ConnectionMark icon={providers.get(chosen)?.icon} />}
+          mark={none ? <NoneMark /> : <ConnectionMark icon={faceOf(chosen).icon} testID={`flow-vendor-mark-${key}`} />}
           name={none ? 'None' : nameOf(chosen)}
           line={none ? VENDOR_NONE_SUB : connected ? VENDOR_CONNECTED : VENDOR_NOT_CONNECTED}
           lineTone={none ? 'muted' : connected ? 'ok' : 'warn'}
