@@ -496,13 +496,13 @@ paths:
                 scopes:
                   type: array
                   minItems: 1
-                  maxItems: 32
+                  maxItems: 96
                   items: { type: string, minLength: 1, maxLength: 128 }
                   description: >-
-                    Bounded so the advertised maximum fits inside the route's
-                    8 KiB body limit — a documented maximum the server refuses is
-                    worse than a smaller one it honours. Real provider scopes are
-                    far below this: Google's longest is around 50 characters.
+                    As many as a provider may declare, so a client may send every
+                    scope the providers read lists (ADR-0055). The maximum fits
+                    inside the route's 72 KiB body limit — a documented maximum
+                    the server refuses is worse than a smaller one it honours.
                 replaceConnectionId:
                   type: string
                   format: uuid

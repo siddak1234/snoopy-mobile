@@ -381,7 +381,7 @@ describe('connection mutations', () => {
     expect(WebBrowser.openAuthSessionAsync).not.toHaveBeenCalled();
   });
 
-  it("a vendor with a fixed address (ADR-0055) signs in with its vendor alone — the platform uses that address — and the EHR's 72 scopes, past authorize's 32, are never sent", async () => {
+  it("a vendor with a fixed address (ADR-0055) signs in with its vendor alone — the platform uses that address — and the EHR's scopes are never sent: the platform asks the chosen vendor's", async () => {
     connectionsPost.mockResolvedValueOnce({
       data: { outcome: 'reused', connection: { id: 'c-ehr', providerId: 'ehr-fhir', status: 'connected' } },
       response: { ok: true },
